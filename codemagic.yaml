@@ -1,0 +1,64 @@
+# Codemagic configuration for FURY MOBILE
+# Put this file in the ROOT of the repository.
+#
+# IMPORTANT:
+# 1) In Codemagic, connect an App Store Connect integration.
+# 2) Replace "codemagic" below with the exact integration name if yours differs.
+# 3) The Apple Developer account must have access to bundle id com.fury.mobile.
+# 4) The iOS client also requires bass.framework and update-manager.framework.
+#
+# Codemagic will produce a signed IPA as an artifact after a successful build.
+
+workflows:
+  fury-mobile-ios:
+    name: FURY MOBILE iOS
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: codemagic
+
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.fury.mobile
+      vars:
+        XCODE_PROJECT: "FURY MOBILE.xcodeproj"
+        XCODE_SCHEME: "FURY MOBILE"
+
+    scripts:
+      - name: Check required native client dependencies
+        script: |
+          set -e
+          test -f "$CM_BUILD_DIR/Frameworks/blackrussia-client.framework/blackrussia-client"
+          if [ ! -d "$CM_BUILD_DIR/Frameworks/bass.framework" ]; then
+            echo "ERROR: Frameworks/bass.framework is missing."
+            echo "Add the bass.framework supplied with the iOS client before building."
+            exit 1
+          fi
+          if [ ! -d "$CM_BUILD_DIR/Frameworks/update-manager.framework" ]; then
+            echo "ERROR: Frameworks/update-manager.framework is missing."
+            echo "Add the update-manager.framework supplied with the iOS client before building."
+            exit 1
+          fi
+
+      - name: Set up iOS signing
+        script: |
+          xcode-project use-profiles --project "$CM_BUILD_DIR/$XCODE_PROJECT"
+
+      - name: Build signed IPA
+        script: |
+          xcode-project build-ipa             --project "$CM_BUILD_DIR/$XCODE_PROJECT"             --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
