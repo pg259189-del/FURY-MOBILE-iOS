@@ -1,14 +1,3 @@
-# Codemagic configuration for FURY MOBILE
-# Put this file in the ROOT of the repository.
-#
-# IMPORTANT:
-# 1) In Codemagic, connect an App Store Connect integration.
-# 2) Replace "codemagic" below with the exact integration name if yours differs.
-# 3) The Apple Developer account must have access to bundle id com.fury.mobile.
-# 4) The iOS client also requires bass.framework and update-manager.framework.
-#
-# Codemagic will produce a signed IPA as an artifact after a successful build.
-
 workflows:
   fury-mobile-ios:
     name: FURY MOBILE iOS
@@ -23,42 +12,52 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.fury.mobile
-      vars:
-        XCODE_PROJECT: "FURY MOBILE.xcodeproj"
-        XCODE_SCHEME: "FURY MOBILE"
 
     scripts:
-      - name: Check required native client dependencies
+      - name: Распаковать iOS проект
         script: |
           set -e
-          test -f "$CM_BUILD_DIR/Frameworks/blackrussia-client.framework/blackrussia-client"
-          if [ ! -d "$CM_BUILD_DIR/Frameworks/bass.framework" ]; then
-            echo "ERROR: Frameworks/bass.framework is missing."
-            echo "Add the bass.framework supplied with the iOS client before building."
-            exit 1
-          fi
-          if [ ! -d "$CM_BUILD_DIR/Frameworks/update-manager.framework" ]; then
-            echo "ERROR: Frameworks/update-manager.framework is missing."
-            echo "Add the update-manager.framework supplied with the iOS client before building."
+          rm -rf "$CM_BUILD_DIR/unpacked"
+          mkdir -p "$CM_BUILD_DIR/unpacked"
+          unzip -q "$CM_BUILD_DIR/FURY-MOBILE-iOS.zip" -d "$CM_BUILD_DIR/unpacked"
+          PROJECT_DIR="$CM_BUILD_DIR/unpacked/FURY-MOBILE-iOS"
+
+          test -f "$PROJECT_DIR/FURY MOBILE.xcodeproj/project.pbxproj"
+          test -f "$PROJECT_DIR/Frameworks/blackrussia-client.framework/blackrussia-client"
+
+          echo "Проект найден:"
+          find "$PROJECT_DIR" -maxdepth 2 -type f | head -50
+
+      - name: Проверить обязательные Frameworks
+        script: |
+          set -e
+          PROJECT_DIR="$CM_BUILD_DIR/unpacked/FURY-MOBILE-iOS"
+
+          if [ ! -d "$PROJECT_DIR/Frameworks/bass.framework" ]; then
+            echo "ERROR: отсутствует Frameworks/bass.framework"
             exit 1
           fi
 
-      - name: Set up iOS signing
-        script: |
-          xcode-project use-profiles --project "$CM_BUILD_DIR/$XCODE_PROJECT"
+          if [ ! -d "$PROJECT_DIR/Frameworks/update-manager.framework" ]; then
+            echo "ERROR: отсутствует Frameworks/update-manager.framework"
+            exit 1
+          fi
 
-      - name: Build signed IPA
+      - name: Настроить подпись iOS
         script: |
-          xcode-project build-ipa             --project "$CM_BUILD_DIR/$XCODE_PROJECT"             --scheme "$XCODE_SCHEME"
+          set -e
+          xcode-project use-profiles \
+            --project "$CM_BUILD_DIR/unpacked/FURY-MOBILE-iOS/FURY MOBILE.xcodeproj"
+
+      - name: Собрать IPA
+        script: |
+          set -e
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/unpacked/FURY-MOBILE-iOS/FURY MOBILE.xcodeproj" \
+            --scheme "FURY MOBILE"
 
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
-
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false
